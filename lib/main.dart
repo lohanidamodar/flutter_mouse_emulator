@@ -76,6 +76,12 @@ class _MouseAppState extends State<MouseApp> {
   bool connecting = false;
   String statusMessage = 'Not connected';
 
+  // Two-finger tap detection variables
+  Set<int> _activePointers = {};
+  bool _isTwoFingerTapInProgress = false;
+  DateTime? _firstPointerDownTime;
+  DateTime? _secondPointerDownTime;
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +127,45 @@ class _MouseAppState extends State<MouseApp> {
       } catch (e) {
         print('Could not show SnackBar: $e');
       }
+    }
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    _activePointers.add(event.pointer);
+
+    if (_activePointers.length == 1) {
+      _firstPointerDownTime = DateTime.now();
+    } else if (_activePointers.length == 2) {
+      _secondPointerDownTime = DateTime.now();
+      _isTwoFingerTapInProgress = true;
+    }
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    _activePointers.remove(event.pointer);
+
+    if (_isTwoFingerTapInProgress && _activePointers.isEmpty) {
+      // Check if it was a quick two-finger tap
+      if (_firstPointerDownTime != null && _secondPointerDownTime != null) {
+        final timeDiff = _secondPointerDownTime!
+            .difference(_firstPointerDownTime!)
+            .inMilliseconds;
+        final upTime = DateTime.now();
+        final totalDuration = upTime
+            .difference(_firstPointerDownTime!)
+            .inMilliseconds;
+
+        // Two fingers pressed within 200ms and total duration less than 500ms
+        if (timeDiff.abs() <= 200 && totalDuration <= 500) {
+          client.send('click:right');
+          _showSafeSnackBar('🖱️ Right Click (Two Finger)', Colors.orange);
+        }
+      }
+
+      // Reset state
+      _isTwoFingerTapInProgress = false;
+      _firstPointerDownTime = null;
+      _secondPointerDownTime = null;
     }
   }
 
@@ -293,23 +338,9 @@ class _MouseAppState extends State<MouseApp> {
         // Touchpad area - expanded to fill available space
         Expanded(
           flex: 3,
-          child: Container(
-            margin: EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Colors.grey[200]!, Colors.grey[300]!],
-              ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: Offset(0, 5),
-                ),
-              ],
-            ),
+          child: Listener(
+            onPointerDown: _onPointerDown,
+            onPointerUp: _onPointerUp,
             child: RawGestureDetector(
               gestures: {
                 // Handle pan movements (cursor movement)
@@ -326,25 +357,17 @@ class _MouseAppState extends State<MouseApp> {
                     ),
                 // Handle single tap (left click)
                 TapGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-                      () => TapGestureRecognizer(),
-                      (TapGestureRecognizer instance) {
-                        instance.onTap = () {
+                    GestureRecognizerFactoryWithHandlers<
+                      TapGestureRecognizer
+                    >(() => TapGestureRecognizer(), (
+                      TapGestureRecognizer instance,
+                    ) {
+                      instance.onTap = () {
+                        // Only register left click if it's not a two-finger tap
+                        if (!_isTwoFingerTapInProgress) {
                           client.send('click:left');
                           _showSafeSnackBar('🖱️ Left Click', Colors.blue);
-                        };
-                      },
-                    ),
-                // Handle double tap (right click)
-                DoubleTapGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<
-                      DoubleTapGestureRecognizer
-                    >(() => DoubleTapGestureRecognizer(), (
-                      DoubleTapGestureRecognizer instance,
-                    ) {
-                      instance.onDoubleTap = () {
-                        client.send('click:right');
-                        _showSafeSnackBar('🖱️ Right Click', Colors.orange);
+                        }
                       };
                     }),
                 // Handle two-finger scroll
@@ -365,42 +388,60 @@ class _MouseAppState extends State<MouseApp> {
                       };
                     }),
               },
-              child: Stack(
-                children: [
-                  // Full area touchpad - invisible but interactive
-                  Container(width: double.infinity, height: double.infinity),
-                  // Visual content in center
-                  Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.touch_app,
-                          size: 50,
-                          color: Colors.grey[600],
-                        ),
-                        SizedBox(height: 15),
-                        Text(
-                          'Touchpad',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey[700],
-                          ),
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          'Move anywhere • Tap for left click • Two fingers for right click',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
+              child: Container(
+                margin: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Colors.grey[200]!, Colors.grey[300]!],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  children: [
+                    // Full area touchpad - invisible but interactive
+                    Container(width: double.infinity, height: double.infinity),
+                    // Visual content in center
+                    Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.touch_app,
+                            size: 50,
                             color: Colors.grey[600],
                           ),
-                        ),
-                      ],
+                          SizedBox(height: 15),
+                          Text(
+                            'Touchpad',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Move anywhere • Tap for left click • Two fingers for right click',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
