@@ -1,3 +1,6 @@
+# Flutter Mouse Emulator .gitignore file
+# Ensures that sensitive or unnecessary files are not committed
+
 # Miscellaneous
 *.class
 *.log
@@ -11,6 +14,11 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+
+# Sensitive information that should never be committed
+*.env
+*.key
+secrets.json
 
 # IntelliJ related
 *.iml
