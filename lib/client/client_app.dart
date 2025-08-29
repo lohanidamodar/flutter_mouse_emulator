@@ -184,6 +184,7 @@ class _MouseClientAppState extends State<MouseClientApp> {
     debugPrint('Auto reconnect callback triggered'); // Debug log
     if (!connecting) {
       Future.delayed(const Duration(seconds: 2), () {
+        if (!mounted) return;
         if (!Provider.of<MouseClientService>(
               context,
               listen: false,

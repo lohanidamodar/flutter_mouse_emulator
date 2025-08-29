@@ -151,7 +151,7 @@ class _ServerUIScreenState extends State<ServerUIScreen>
     bool isPreventClose = await windowManager.isPreventClose();
     if (isPreventClose) {
       await windowManager.hide();
-
+      if (!mounted) return;
       final serverService = Provider.of<MouseServerService>(
         context,
         listen: false,
