@@ -105,51 +105,55 @@ class Point {
   Point(this.x, this.y);
 }
 
+void _handleSingleMoveCommand(String command) {
+  if (command.startsWith('move:')) {
+    final parts = command.substring(5).split(',');
+    if (parts.length == 2) {
+      final dx = double.tryParse(parts[0]) ?? 0;
+      final dy = double.tryParse(parts[1]) ?? 0;
+
+      // Scale up small movements and ensure minimum movement
+      final scaledDx = (dx * 2).round();
+      final scaledDy = (dy * 2).round();
+
+      print('Moving cursor by: $scaledDx, $scaledDy (original: $dx, $dy)');
+
+      final pos = MouseController.getMousePosition();
+      final currentX = pos.x;
+      final currentY = pos.y;
+      final newX = currentX + scaledDx;
+      final newY = currentY + scaledDy;
+
+      print(
+        'Current position: $currentX, $currentY -> New position: $newX, $newY',
+      );
+
+      final result = MouseController.moveMouse(newX, newY);
+      print('SetCursorPos result: $result');
+    }
+  }
+}
+
 /// Parse and handle mouse commands from string messages
 void handleMouseCommand(String message) {
-  final parts = message.trim().split(':');
-  if (parts.isEmpty) return;
-
-  final command = parts[0].toLowerCase();
-
-  try {
-    switch (command) {
-      case 'move':
-        if (parts.length >= 3) {
-          final x = int.parse(parts[1]);
-          final y = int.parse(parts[2]);
-          print('Moving cursor to ($x, $y)');
-          MouseController.moveMouse(x, y);
-        }
-        break;
-
-      case 'left':
-        print('Left click');
-        MouseController.leftClick();
-        break;
-
-      case 'right':
-        print('Right click');
-        MouseController.rightClick();
-        break;
-
-      case 'middle':
-        print('Middle click');
-        MouseController.middleClick();
-        break;
-
-      case 'scroll':
-        if (parts.length >= 2) {
-          final amount = int.parse(parts[1]);
-          print('Scrolling wheel: $amount');
-          MouseController.scrollWheel(amount);
-        }
-        break;
-
-      default:
-        print('Unknown command: $command');
+  if (message.contains('move:')) {
+    final parts = message.split('move:');
+    for (final part in parts) {
+      if (part.trim().isNotEmpty && part.contains(',')) {
+        _handleSingleMoveCommand('move:$part');
+      }
     }
-  } catch (e) {
-    print('Error processing mouse command: $e');
+    return;
+  }
+
+  // Handle other commands
+  if (message == 'click:left') {
+    MouseController.leftClick();
+  } else if (message == 'click:right') {
+    MouseController.rightClick();
+  } else if (message == 'scroll:up') {
+    MouseController.scrollWheel(120);
+  } else if (message == 'scroll:down') {
+    MouseController.scrollWheel(-120);
   }
 }
