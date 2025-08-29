@@ -7,10 +7,14 @@ import 'mouse_ffi_update.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _initializeWindowManager();
+  await _setupTrayIcon();
+  runApp(const ServerUIApp());
+}
 
-  // Initialize window manager
+Future<void> _initializeWindowManager() async {
   await windowManager.ensureInitialized();
-  WindowOptions windowOptions = WindowOptions(
+  WindowOptions windowOptions = const WindowOptions(
     size: Size(800, 600),
     center: true,
     title: 'Mouse Server UI',
@@ -20,78 +24,153 @@ void main() async {
     await windowManager.show();
     await windowManager.focus();
   });
+}
 
-  // Setup tray
-  await trayManager.setIcon(
-    Platform.isWindows
-        ? 'g:\\dev\\projects\\flutter_mouse_emulator\\assets\\tray_icon.png'
-        : 'assets/tray_icon.png',
-  );
-
-  runApp(ServerUIApp());
+Future<void> _setupTrayIcon() async {
+  final iconPath = Platform.isWindows
+      ? 'g:\\dev\\projects\\flutter_mouse_emulator\\assets\\tray_icon.png'
+      : 'assets/tray_icon.png';
+  await trayManager.setIcon(iconPath);
 }
 
 class ServerUIApp extends StatefulWidget {
+  const ServerUIApp({Key? key}) : super(key: key);
+
   @override
   State<ServerUIApp> createState() => _ServerUIAppState();
 }
 
 class _ServerUIAppState extends State<ServerUIApp>
     with TrayListener, WindowListener {
+  // Server state
   ServerSocket? _serverSocket;
   List<Socket> _clients = [];
   String _status = 'Stopped';
-  String _ip = '';
-  List<String> _localIps = [];
   int _port = 0;
   List<String> _logs = [];
+  List<String> _localIps = [];
   bool _minimizeToTray = true;
-
-  Future<void> _getLocalIps() async {
-    List<NetworkInterface> interfaces = await NetworkInterface.list(
-      type: InternetAddressType.IPv4,
-    );
-    List<String> ips = [];
-    for (var interface in interfaces) {
-      for (var addr in interface.addresses) {
-        if (!addr.isLoopback) {
-          ips.add(addr.address);
-        }
-      }
-    }
-    setState(() {
-      _localIps = ips;
-    });
-  }
 
   @override
   void initState() {
     super.initState();
-    trayManager.addListener(this);
-    windowManager.addListener(this);
-    _getLocalIps();
-    _startServer();
-    _setupTrayMenu();
-    _initWindowManager();
+    _initializeServices();
   }
 
-  Future<void> _initWindowManager() async {
-    // Set prevent close to true so we can handle the close event
+  void _initializeServices() async {
+    trayManager.addListener(this);
+    windowManager.addListener(this);
     await windowManager.setPreventClose(true);
+    await _setupTrayMenu();
+    await _getLocalIps();
+    _startServer();
   }
 
   @override
   void dispose() {
+    _cleanupServices();
+    super.dispose();
+  }
+
+  void _cleanupServices() {
     trayManager.removeListener(this);
     windowManager.removeListener(this);
     _serverSocket?.close();
     for (var client in _clients) {
       client.close();
     }
-    super.dispose();
   }
 
-  void _setupTrayMenu() async {
+  // Network methods
+  Future<void> _getLocalIps() async {
+    try {
+      List<NetworkInterface> interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+      );
+      List<String> ips = [];
+      for (var interface in interfaces) {
+        for (var addr in interface.addresses) {
+          if (!addr.isLoopback) {
+            ips.add(addr.address);
+          }
+        }
+      }
+      setState(() => _localIps = ips);
+    } catch (e) {
+      _addLog('Error getting local IPs: $e');
+    }
+  }
+
+  Future<void> _startServer() async {
+    try {
+      _serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, 4040);
+      setState(() {
+        _status = 'Running';
+        _port = _serverSocket!.port;
+        _addLog('Server started on port $_port');
+      });
+
+      _serverSocket!.listen(_handleClientConnection);
+    } catch (e) {
+      setState(() {
+        _status = 'Error';
+        _addLog('Server error: $e');
+      });
+    }
+  }
+
+  void _handleClientConnection(Socket client) {
+    setState(() {
+      _clients.add(client);
+      _addLog(
+        'Client connected: ${client.remoteAddress.address}:${client.remotePort}',
+      );
+    });
+
+    client.listen(
+      (data) => _handleClientData(client, data),
+      onError: (error) => _handleClientError(client, error),
+      onDone: () => _handleClientDisconnect(client),
+    );
+  }
+
+  void _handleClientData(Socket client, List<int> data) {
+    final message = utf8.decode(data);
+    setState(() => _addLog('Received: $message'));
+    handleMouseCommand(message);
+  }
+
+  void _handleClientError(Socket client, error) {
+    setState(() => _addLog('Client error: $error'));
+  }
+
+  void _handleClientDisconnect(Socket client) {
+    if (_clients.contains(client)) {
+      setState(() {
+        _clients.remove(client);
+        _addLog(
+          'Client disconnected: ${client.remoteAddress.address}:${client.remotePort}',
+        );
+      });
+    }
+  }
+
+  void _addLog(String message) {
+    _logs.add('${DateTime.now().toIso8601String().substring(11, 19)} $message');
+  }
+
+  void _restartServer() {
+    _serverSocket?.close();
+    setState(() {
+      _status = 'Restarting';
+      _clients.clear();
+      _addLog('Restarting server...');
+    });
+    _startServer();
+  }
+
+  // Tray methods
+  Future<void> _setupTrayMenu() async {
     final menu = Menu(
       items: [
         MenuItem(key: 'show', label: 'Show'),
@@ -119,74 +198,17 @@ class _ServerUIAppState extends State<ServerUIApp>
     }
   }
 
+  // Window methods
   @override
   void onWindowClose() async {
     bool isPreventClose = await windowManager.isPreventClose();
     if (isPreventClose) {
-      // Hide the window instead of closing it
       await windowManager.hide();
-      setState(() {
-        _logs.add('Window closed - application running in tray');
-      });
+      setState(() => _addLog('Window closed - application running in tray'));
     }
   }
 
-  Future<void> _startServer() async {
-    try {
-      _serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, 4040);
-      setState(() {
-        _status = 'Running';
-        _ip = _serverSocket!.address.address;
-        _port = _serverSocket!.port;
-        _logs.add('Server started on $_ip:$_port');
-        // Refresh the local IPs when server starts
-        _getLocalIps();
-      });
-      _serverSocket!.listen((client) {
-        setState(() {
-          _clients.add(client);
-          _logs.add(
-            'Client connected: ${client.remoteAddress.address}:${client.remotePort}',
-          );
-        });
-
-        // Handle client messages
-        client.listen(
-          (data) {
-            final message = utf8.decode(data);
-            setState(() {
-              _logs.add('Received: $message');
-            });
-            _handleMouseCommand(message);
-          },
-          onError: (error) {
-            setState(() {
-              _logs.add('Client error: $error');
-            });
-          },
-          onDone: () {
-            setState(() {
-              _clients.remove(client);
-              _logs.add(
-                'Client disconnected: ${client.remoteAddress.address}:${client.remotePort}',
-              );
-            });
-          },
-        );
-      });
-    } catch (e) {
-      setState(() {
-        _status = 'Error';
-        _logs.add('Server error: $e');
-      });
-    }
-  }
-
-  void _handleMouseCommand(String command) {
-    // Integrate with mouse_ffi_update.dart
-    handleMouseCommand(command);
-  }
-
+  // UI Building methods
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -202,98 +224,94 @@ class _ServerUIAppState extends State<ServerUIApp>
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: Scaffold(
-        appBar: AppBar(
-          title: Text('Mouse Server UI'),
-          actions: [
-            IconButton(
-              icon: Icon(Icons.refresh),
-              onPressed: () {
-                if (_serverSocket != null) {
-                  _serverSocket!.close();
-                  setState(() {
-                    _status = 'Restarting';
-                    _clients.clear();
-                  });
-                  _startServer();
-                } else {
-                  _startServer();
-                }
-              },
-              tooltip: 'Restart Server',
-            ),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'exit') {
-                  exit(0);
-                } else if (value == 'minimize') {
-                  windowManager.minimize();
-                } else if (value == 'toggleMinimizeToTray') {
-                  setState(() {
-                    _minimizeToTray = !_minimizeToTray;
-                  });
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'toggleMinimizeToTray',
-                  child: Row(
-                    children: [
-                      Icon(
-                        _minimizeToTray
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
-                      ),
-                      SizedBox(width: 8),
-                      Text('Minimize to Tray'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'minimize',
-                  child: Row(
-                    children: [
-                      Icon(Icons.minimize),
-                      SizedBox(width: 8),
-                      Text('Minimize'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'exit',
-                  child: Row(
-                    children: [
-                      Icon(Icons.exit_to_app),
-                      SizedBox(width: 8),
-                      Text('Exit'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+      home: Scaffold(appBar: _buildAppBar(), body: _buildBody()),
+    );
+  }
+
+  AppBar _buildAppBar() {
+    return AppBar(
+      title: const Text('Mouse Server UI'),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.refresh),
+          onPressed: _restartServer,
+          tooltip: 'Restart Server',
         ),
-        body: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        _buildMenuButton(),
+      ],
+    );
+  }
+
+  PopupMenuButton<String> _buildMenuButton() {
+    return PopupMenuButton<String>(
+      onSelected: (value) {
+        if (value == 'exit') {
+          exit(0);
+        } else if (value == 'minimize') {
+          windowManager.minimize();
+        } else if (value == 'toggleMinimizeToTray') {
+          setState(() => _minimizeToTray = !_minimizeToTray);
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'toggleMinimizeToTray',
+          child: Row(
             children: [
-              _buildStatusCard(),
-              SizedBox(height: 16),
-              Text(
-                'Connected Clients:',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              Icon(
+                _minimizeToTray
+                    ? Icons.check_box
+                    : Icons.check_box_outline_blank,
               ),
-              _buildClientsCard(),
-              SizedBox(height: 16),
-              Text(
-                'Log Messages:',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              _buildLogsCard(),
+              const SizedBox(width: 8),
+              const Text('Minimize to Tray'),
             ],
           ),
         ),
+        PopupMenuItem(
+          value: 'minimize',
+          child: const Row(
+            children: [
+              Icon(Icons.minimize),
+              SizedBox(width: 8),
+              Text('Minimize'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'exit',
+          child: const Row(
+            children: [
+              Icon(Icons.exit_to_app),
+              SizedBox(width: 8),
+              Text('Exit'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildStatusCard(),
+          const SizedBox(height: 16),
+          const Text(
+            'Connected Clients:',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          _buildClientsCard(),
+          const SizedBox(height: 16),
+          const Text(
+            'Log Messages:',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          _buildLogsCard(),
+        ],
       ),
     );
   }
@@ -312,36 +330,27 @@ class _ServerUIAppState extends State<ServerUIApp>
                   _status == 'Running' ? Icons.check_circle : Icons.error,
                   color: _status == 'Running' ? Colors.green : Colors.red,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Text(
                   'Status: $_status',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
-            SizedBox(height: 8),
-            Text(
+            const SizedBox(height: 8),
+            const Text(
               'Server IPs:',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            ..._localIps.isNotEmpty
-                ? _localIps
-                      .map((ip) => Text(ip, style: TextStyle(fontSize: 16)))
-                      .toList()
-                : [
-                    Text(
-                      'Detecting...',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
-            Text('Port: $_port', style: TextStyle(fontSize: 16)),
-            SizedBox(height: 8),
+            ..._buildIpAddressList(),
+            Text('Port: $_port', style: const TextStyle(fontSize: 16)),
+            const SizedBox(height: 8),
             Text(
               'Connected clients: ${_clients.length}',
-              style: TextStyle(fontSize: 16),
+              style: const TextStyle(fontSize: 16),
             ),
           ],
         ),
@@ -349,40 +358,54 @@ class _ServerUIAppState extends State<ServerUIApp>
     );
   }
 
+  List<Widget> _buildIpAddressList() {
+    if (_localIps.isEmpty) {
+      return [
+        const Text(
+          'Detecting...',
+          style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic),
+        ),
+      ];
+    }
+    return _localIps
+        .map((ip) => Text(ip, style: const TextStyle(fontSize: 16)))
+        .toList();
+  }
+
   Widget _buildClientsCard() {
     return Card(
       elevation: 2,
       child: Container(
         height: 100,
-        padding: EdgeInsets.all(8),
+        padding: const EdgeInsets.all(8),
         child: _clients.isEmpty
-            ? Center(child: Text('No clients connected'))
+            ? const Center(child: Text('No clients connected'))
             : ListView.builder(
                 itemCount: _clients.length,
-                itemBuilder: (context, index) {
-                  final client = _clients[index];
-                  return ListTile(
-                    dense: true,
-                    leading: Icon(Icons.devices),
-                    title: Text(
-                      '${client.remoteAddress.address}:${client.remotePort}',
-                    ),
-                    trailing: IconButton(
-                      icon: Icon(Icons.close),
-                      onPressed: () {
-                        client.close();
-                        setState(() {
-                          _clients.remove(client);
-                          _logs.add(
-                            'Client disconnected: ${client.remoteAddress.address}:${client.remotePort}',
-                          );
-                        });
-                      },
-                      tooltip: 'Disconnect client',
-                    ),
-                  );
-                },
+                itemBuilder: (context, index) =>
+                    _buildClientListItem(_clients[index]),
               ),
+      ),
+    );
+  }
+
+  Widget _buildClientListItem(Socket client) {
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.devices),
+      title: Text('${client.remoteAddress.address}:${client.remotePort}'),
+      trailing: IconButton(
+        icon: const Icon(Icons.close),
+        onPressed: () {
+          client.close();
+          setState(() {
+            _clients.remove(client);
+            _addLog(
+              'Client disconnected: ${client.remoteAddress.address}:${client.remotePort}',
+            );
+          });
+        },
+        tooltip: 'Disconnect client',
       ),
     );
   }
@@ -400,12 +423,8 @@ class _ServerUIAppState extends State<ServerUIApp>
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   IconButton(
-                    icon: Icon(Icons.delete),
-                    onPressed: () {
-                      setState(() {
-                        _logs.clear();
-                      });
-                    },
+                    icon: const Icon(Icons.delete),
+                    onPressed: () => setState(() => _logs.clear()),
                     tooltip: 'Clear logs',
                   ),
                 ],
@@ -422,7 +441,10 @@ class _ServerUIAppState extends State<ServerUIApp>
                       horizontal: 16.0,
                       vertical: 4.0,
                     ),
-                    child: Text(log, style: TextStyle(fontFamily: 'monospace')),
+                    child: Text(
+                      log,
+                      style: const TextStyle(fontFamily: 'monospace'),
+                    ),
                   );
                 },
               ),
