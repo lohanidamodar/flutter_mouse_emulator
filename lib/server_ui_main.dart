@@ -42,15 +42,34 @@ class _ServerUIAppState extends State<ServerUIApp>
   List<Socket> _clients = [];
   String _status = 'Stopped';
   String _ip = '';
+  List<String> _localIps = [];
   int _port = 0;
   List<String> _logs = [];
   bool _minimizeToTray = true;
+
+  Future<void> _getLocalIps() async {
+    List<NetworkInterface> interfaces = await NetworkInterface.list(
+      type: InternetAddressType.IPv4,
+    );
+    List<String> ips = [];
+    for (var interface in interfaces) {
+      for (var addr in interface.addresses) {
+        if (!addr.isLoopback) {
+          ips.add(addr.address);
+        }
+      }
+    }
+    setState(() {
+      _localIps = ips;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     trayManager.addListener(this);
     windowManager.addListener(this);
+    _getLocalIps();
     _startServer();
     _setupTrayMenu();
     _initWindowManager();
@@ -120,6 +139,8 @@ class _ServerUIAppState extends State<ServerUIApp>
         _ip = _serverSocket!.address.address;
         _port = _serverSocket!.port;
         _logs.add('Server started on $_ip:$_port');
+        // Refresh the local IPs when server starts
+        _getLocalIps();
       });
       _serverSocket!.listen((client) {
         setState(() {
@@ -299,7 +320,23 @@ class _ServerUIAppState extends State<ServerUIApp>
               ],
             ),
             SizedBox(height: 8),
-            Text('Server IP: $_ip', style: TextStyle(fontSize: 16)),
+            Text(
+              'Server IPs:',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            ..._localIps.isNotEmpty
+                ? _localIps
+                      .map((ip) => Text(ip, style: TextStyle(fontSize: 16)))
+                      .toList()
+                : [
+                    Text(
+                      'Detecting...',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
             Text('Port: $_port', style: TextStyle(fontSize: 16)),
             SizedBox(height: 8),
             Text(
