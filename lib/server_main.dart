@@ -1,6 +1,8 @@
+// ignore_for_file: avoid_print
+
 import 'dart:io';
 import 'dart:convert';
-import 'mouse_ffi_update.dart';
+import './server/services/mouse_controller.dart';
 
 // Simple server to receive mouse commands from mobile app
 // Run this on your PC/laptop
