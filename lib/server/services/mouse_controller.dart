@@ -39,15 +39,15 @@ class MouseController {
       >('mouse_event');
 
   // Mouse event flags
-  static const int MOUSEEVENTF_MOVE = 0x0001;
-  static const int MOUSEEVENTF_LEFTDOWN = 0x0002;
-  static const int MOUSEEVENTF_LEFTUP = 0x0004;
-  static const int MOUSEEVENTF_RIGHTDOWN = 0x0008;
-  static const int MOUSEEVENTF_RIGHTUP = 0x0010;
-  static const int MOUSEEVENTF_MIDDLEDOWN = 0x0020;
-  static const int MOUSEEVENTF_MIDDLEUP = 0x0040;
-  static const int MOUSEEVENTF_WHEEL = 0x0800;
-  static const int MOUSEEVENTF_ABSOLUTE = 0x8000;
+  static const int mouseEventMove = 0x0001;
+  static const int mouseEventLeftDown = 0x0002;
+  static const int mouseEventLeftUp = 0x0004;
+  static const int mouseEventRightDown = 0x0008;
+  static const int mouseEventRightUp = 0x0010;
+  static const int mouseEventMiddleDown = 0x0020;
+  static const int mouseEventMiddleUp = 0x0040;
+  static const int mouseEventWheel = 0x0800;
+  static const int mouseEventAbsolute = 0x8000;
 
   /// Move the mouse cursor to the specified coordinates
   static bool moveMouse(int x, int y) {
@@ -67,25 +67,25 @@ class MouseController {
 
   /// Perform a left mouse button click
   static void leftClick() {
-    _mouseEvent(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-    _mouseEvent(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    _mouseEvent(mouseEventLeftDown, 0, 0, 0, 0);
+    _mouseEvent(mouseEventLeftUp, 0, 0, 0, 0);
   }
 
   /// Perform a right mouse button click
   static void rightClick() {
-    _mouseEvent(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
-    _mouseEvent(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
+    _mouseEvent(mouseEventRightDown, 0, 0, 0, 0);
+    _mouseEvent(mouseEventRightUp, 0, 0, 0, 0);
   }
 
   /// Perform a middle mouse button click
   static void middleClick() {
-    _mouseEvent(MOUSEEVENTF_MIDDLEDOWN, 0, 0, 0, 0);
-    _mouseEvent(MOUSEEVENTF_MIDDLEUP, 0, 0, 0, 0);
+    _mouseEvent(mouseEventMiddleDown, 0, 0, 0, 0);
+    _mouseEvent(mouseEventMiddleUp, 0, 0, 0, 0);
   }
 
   /// Scroll the mouse wheel
   static void scrollWheel(int amount) {
-    _mouseEvent(MOUSEEVENTF_WHEEL, 0, 0, amount, 0);
+    _mouseEvent(mouseEventWheel, 0, 0, amount, 0);
   }
 }
 
