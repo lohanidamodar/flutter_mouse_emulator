@@ -8,7 +8,6 @@ class ConnectedView extends StatelessWidget {
   final Function(PointerDownEvent) onPointerDown;
   final Function(PointerUpEvent) onPointerUp;
   final Function(String) onSendCommand;
-  final Function(String, Color) showSafeSnackBar;
   final Function(String) startContinuousScroll;
   final VoidCallback stopContinuousScroll;
 
@@ -18,7 +17,6 @@ class ConnectedView extends StatelessWidget {
     required this.onPointerDown,
     required this.onPointerUp,
     required this.onSendCommand,
-    required this.showSafeSnackBar,
     required this.startContinuousScroll,
     required this.stopContinuousScroll,
   });
@@ -69,7 +67,6 @@ class ConnectedView extends StatelessWidget {
                       (TapGestureRecognizer instance) {
                         instance.onTap = () {
                           onSendCommand('click:left');
-                          showSafeSnackBar('🖱️ Left Click', Colors.blue);
                         };
                       },
                     ),
@@ -188,7 +185,6 @@ class ConnectedView extends StatelessWidget {
                       color: Colors.blue,
                       onPressed: () {
                         onSendCommand('click:left');
-                        showSafeSnackBar('🖱️ Left Click', Colors.blue);
                       },
                     ),
                   ),
@@ -200,7 +196,6 @@ class ConnectedView extends StatelessWidget {
                       color: Colors.orange,
                       onPressed: () {
                         onSendCommand('click:right');
-                        showSafeSnackBar('🖱️ Right Click', Colors.orange);
                       },
                     ),
                   ),
@@ -217,7 +212,6 @@ class ConnectedView extends StatelessWidget {
                       color: Colors.green,
                       onPressed: () {
                         onSendCommand('scroll:up');
-                        showSafeSnackBar('🖱️ Scroll Up', Colors.green);
                       },
                       onPressedDown: () => startContinuousScroll('up'),
                       onPressedUp: stopContinuousScroll,
@@ -231,7 +225,6 @@ class ConnectedView extends StatelessWidget {
                       color: Colors.green,
                       onPressed: () {
                         onSendCommand('scroll:down');
-                        showSafeSnackBar('🖱️ Scroll Down', Colors.green);
                       },
                       onPressedDown: () => startContinuousScroll('down'),
                       onPressedUp: stopContinuousScroll,

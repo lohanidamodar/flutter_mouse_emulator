@@ -287,7 +287,6 @@ class _MouseClientAppState extends State<MouseClientApp> {
               onPointerDown: _onPointerDown,
               onPointerUp: _onPointerUp,
               onSendCommand: clientService.send,
-              showSafeSnackBar: _showSafeSnackBar,
               startContinuousScroll: _startContinuousScroll,
               stopContinuousScroll: _stopContinuousScroll,
             )
