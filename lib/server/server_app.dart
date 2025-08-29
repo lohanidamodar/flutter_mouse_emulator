@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../common/mouse_controller.dart';
 import 'services/mouse_server_service.dart';
 import 'widgets/status_card.dart';
 import 'widgets/clients_card.dart';
@@ -49,7 +48,7 @@ Future<void> _setupTrayIcon() async {
 
 /// The main application widget
 class ServerUIApp extends StatelessWidget {
-  const ServerUIApp({Key? key}) : super(key: key);
+  const ServerUIApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +72,7 @@ class ServerUIApp extends StatelessWidget {
 
 /// The main screen of the server UI
 class ServerUIScreen extends StatefulWidget {
-  const ServerUIScreen({Key? key}) : super(key: key);
+  const ServerUIScreen({super.key});
 
   @override
   State<ServerUIScreen> createState() => _ServerUIScreenState();

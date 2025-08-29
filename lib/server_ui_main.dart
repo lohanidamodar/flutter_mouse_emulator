@@ -1,4 +1,4 @@
-import 'server/server_ui.dart' as server;
+import 'server/server_app.dart' as server;
 
 // Entry point for the server application
 void main() {

@@ -7,7 +7,7 @@ void main() {
 }
 
 class AppLauncher extends StatelessWidget {
-  const AppLauncher({Key? key}) : super(key: key);
+  const AppLauncher({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +20,7 @@ class AppLauncher extends StatelessWidget {
 }
 
 class LauncherScreen extends StatelessWidget {
-  const LauncherScreen({Key? key}) : super(key: key);
+  const LauncherScreen({super.key});
 
   @override
   Widget build(BuildContext context) {

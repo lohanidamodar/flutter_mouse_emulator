@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 
 /// A card widget that displays server status information
@@ -9,12 +8,12 @@ class StatusCard extends StatelessWidget {
   final int clientCount;
 
   const StatusCard({
-    Key? key,
+    super.key,
     required this.status,
     required this.localIps,
     required this.port,
     required this.clientCount,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -7,10 +7,10 @@ class ClientsCard extends StatelessWidget {
   final Function(Socket) onDisconnect;
 
   const ClientsCard({
-    Key? key,
+    super.key,
     required this.clients,
     required this.onDisconnect,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -5,8 +5,7 @@ class LogsCard extends StatelessWidget {
   final List<String> logs;
   final VoidCallback onClear;
 
-  const LogsCard({Key? key, required this.logs, required this.onClear})
-    : super(key: key);
+  const LogsCard({super.key, required this.logs, required this.onClear});
 
   @override
   Widget build(BuildContext context) {

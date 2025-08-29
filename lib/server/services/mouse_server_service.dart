@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import '../../common/mouse_controller.dart';
+import 'mouse_controller.dart';
 
 /// A service class that manages server connections
 class MouseServerService extends ChangeNotifier {
