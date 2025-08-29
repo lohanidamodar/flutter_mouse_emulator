@@ -7,7 +7,7 @@ import 'mouse_ffi_update.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Initialize window manager
   await windowManager.ensureInitialized();
   WindowOptions windowOptions = WindowOptions(
@@ -23,11 +23,11 @@ void main() async {
 
   // Setup tray
   await trayManager.setIcon(
-    Platform.isWindows 
-      ? 'g:\\dev\\projects\\flutter_mouse_emulator\\assets\\tray_icon.png'
-      : 'assets/tray_icon.png'
+    Platform.isWindows
+        ? 'g:\\dev\\projects\\flutter_mouse_emulator\\assets\\tray_icon.png'
+        : 'assets/tray_icon.png',
   );
-  
+
   runApp(ServerUIApp());
 }
 
@@ -36,7 +36,8 @@ class ServerUIApp extends StatefulWidget {
   State<ServerUIApp> createState() => _ServerUIAppState();
 }
 
-class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowListener {
+class _ServerUIAppState extends State<ServerUIApp>
+    with TrayListener, WindowListener {
   ServerSocket? _serverSocket;
   List<Socket> _clients = [];
   String _status = 'Stopped';
@@ -52,6 +53,12 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
     windowManager.addListener(this);
     _startServer();
     _setupTrayMenu();
+    _initWindowManager();
+  }
+
+  Future<void> _initWindowManager() async {
+    // Set prevent close to true so we can handle the close event
+    await windowManager.setPreventClose(true);
   }
 
   @override
@@ -68,14 +75,9 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
   void _setupTrayMenu() async {
     final menu = Menu(
       items: [
-        MenuItem(
-          key: 'show',
-          label: 'Show',
-        ),
-        MenuItem(
-          key: 'exit',
-          label: 'Exit',
-        ),
+        MenuItem(key: 'show', label: 'Show'),
+        MenuItem(key: 'hide', label: 'Hide'),
+        MenuItem(key: 'exit', label: 'Exit'),
       ],
     );
     await trayManager.setContextMenu(menu);
@@ -91,17 +93,22 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
   void onTrayMenuItemClick(MenuItem menuItem) async {
     if (menuItem.key == 'show') {
       await windowManager.show();
+    } else if (menuItem.key == 'hide') {
+      await windowManager.hide();
     } else if (menuItem.key == 'exit') {
       exit(0);
     }
   }
-  
+
   @override
   void onWindowClose() async {
-    if (_minimizeToTray) {
+    bool isPreventClose = await windowManager.isPreventClose();
+    if (isPreventClose) {
+      // Hide the window instead of closing it
       await windowManager.hide();
-    } else {
-      exit(0);
+      setState(() {
+        _logs.add('Window closed - application running in tray');
+      });
     }
   }
 
@@ -153,7 +160,7 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
       });
     }
   }
-  
+
   void _handleMouseCommand(String command) {
     // Integrate with mouse_ffi_update.dart
     handleMouseCommand(command);
@@ -211,7 +218,11 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
                   value: 'toggleMinimizeToTray',
                   child: Row(
                     children: [
-                      Icon(_minimizeToTray ? Icons.check_box : Icons.check_box_outline_blank),
+                      Icon(
+                        _minimizeToTray
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                      ),
                       SizedBox(width: 8),
                       Text('Minimize to Tray'),
                     ],
@@ -248,10 +259,16 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
             children: [
               _buildStatusCard(),
               SizedBox(height: 16),
-              Text('Connected Clients:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(
+                'Connected Clients:',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
               _buildClientsCard(),
               SizedBox(height: 16),
-              Text('Log Messages:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(
+                'Log Messages:',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
               _buildLogsCard(),
             ],
           ),
@@ -259,7 +276,7 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
       ),
     );
   }
-  
+
   Widget _buildStatusCard() {
     return Card(
       elevation: 4,
@@ -285,13 +302,16 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
             Text('Server IP: $_ip', style: TextStyle(fontSize: 16)),
             Text('Port: $_port', style: TextStyle(fontSize: 16)),
             SizedBox(height: 8),
-            Text('Connected clients: ${_clients.length}', style: TextStyle(fontSize: 16)),
+            Text(
+              'Connected clients: ${_clients.length}',
+              style: TextStyle(fontSize: 16),
+            ),
           ],
         ),
       ),
     );
   }
-  
+
   Widget _buildClientsCard() {
     return Card(
       elevation: 2,
@@ -307,7 +327,9 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
                   return ListTile(
                     dense: true,
                     leading: Icon(Icons.devices),
-                    title: Text('${client.remoteAddress.address}:${client.remotePort}'),
+                    title: Text(
+                      '${client.remoteAddress.address}:${client.remotePort}',
+                    ),
                     trailing: IconButton(
                       icon: Icon(Icons.close),
                       onPressed: () {
@@ -327,7 +349,7 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
       ),
     );
   }
-  
+
   Widget _buildLogsCard() {
     return Expanded(
       child: Card(
@@ -359,11 +381,11 @@ class _ServerUIAppState extends State<ServerUIApp> with TrayListener, WindowList
                 itemBuilder: (context, index) {
                   final log = _logs[_logs.length - index - 1];
                   return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                    child: Text(
-                      log,
-                      style: TextStyle(fontFamily: 'monospace'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 4.0,
                     ),
+                    child: Text(log, style: TextStyle(fontFamily: 'monospace')),
                   );
                 },
               ),
