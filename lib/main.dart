@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:async';
 
 class MouseClient {
   Socket? _socket;
@@ -81,6 +82,7 @@ class _MouseAppState extends State<MouseApp> {
   bool _isTwoFingerTapInProgress = false;
   DateTime? _firstPointerDownTime;
   DateTime? _secondPointerDownTime;
+  Timer? _scrollTimer;
 
   @override
   void initState() {
@@ -213,6 +215,18 @@ class _MouseAppState extends State<MouseApp> {
     setState(() {
       statusMessage = 'Disconnected';
     });
+  }
+
+  void _startContinuousScroll(String direction) {
+    _scrollTimer?.cancel();
+    _scrollTimer = Timer.periodic(Duration(milliseconds: 100), (_) {
+      client.send('scroll:$direction');
+    });
+  }
+
+  void _stopContinuousScroll() {
+    _scrollTimer?.cancel();
+    _scrollTimer = null;
   }
 
   @override
@@ -484,6 +498,8 @@ class _MouseAppState extends State<MouseApp> {
                       Icons.keyboard_arrow_up,
                       Colors.green,
                       () => client.send('scroll:up'),
+                      onPressedDown: () => _startContinuousScroll('up'),
+                      onPressedUp: _stopContinuousScroll,
                     ),
                   ),
                   SizedBox(width: 12),
@@ -493,6 +509,8 @@ class _MouseAppState extends State<MouseApp> {
                       Icons.keyboard_arrow_down,
                       Colors.red,
                       () => client.send('scroll:down'),
+                      onPressedDown: () => _startContinuousScroll('down'),
+                      onPressedUp: _stopContinuousScroll,
                     ),
                   ),
                 ],
@@ -508,27 +526,43 @@ class _MouseAppState extends State<MouseApp> {
     String text,
     IconData icon,
     Color color,
-    VoidCallback onPressed,
-  ) {
-    return ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        padding: EdgeInsets.symmetric(vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        elevation: 4,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 24),
-          SizedBox(height: 4),
-          Text(
-            text,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+    VoidCallback onPressed, {
+    VoidCallback? onPressedDown,
+    VoidCallback? onPressedUp,
+  }) {
+    return GestureDetector(
+      onTap: onPressed,
+      onTapDown: (_) {
+        if (onPressedDown != null) onPressedDown();
+      },
+      onTapUp: (_) {
+        if (onPressedUp != null) onPressedUp();
+      },
+      onTapCancel: () {
+        if (onPressedUp != null) onPressedUp();
+      },
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          padding: EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
           ),
-        ],
+          elevation: 4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 24),
+            SizedBox(height: 4),
+            Text(
+              text,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
       ),
     );
   }
