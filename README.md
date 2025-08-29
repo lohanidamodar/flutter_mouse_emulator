@@ -2,6 +2,11 @@
 
 A wireless mouse application with both mobile client and desktop server components. This project allows you to control your computer's mouse from your mobile device.
 
+## Demo
+
+https://github.com/user-attachments/assets/7376772c-2267-41b3-9ff7-84fd44af76bd
+
+
 ## Features
 
 - **Cross-platform Desktop Server**: Supports Windows, macOS, and Linux
