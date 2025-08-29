@@ -9,14 +9,46 @@ class MouseClient {
   bool _isConnected = false;
   Function(String)? onConnectionError;
   Function()? onAutoReconnect;
+  Function(String)? onRetryAttempt;
+  String? _lastServerIp;
+  int? _lastServerPort;
 
   bool get isConnected => _isConnected;
+
+  bool _isSocketHealthy() {
+    if (_socket == null || !_isConnected) return false;
+    try {
+      // Try to access socket properties to check if it's still valid
+      _socket!.remoteAddress;
+      return true;
+    } catch (e) {
+      print('Socket health check failed: $e');
+      _isConnected = false;
+      return false;
+    }
+  }
 
   Future<String> connect(String ip, int port) async {
     try {
       _socket?.close();
       _socket = await Socket.connect(ip, port);
       _isConnected = true;
+      _lastServerIp = ip;
+      _lastServerPort = port;
+
+      // Listen for socket errors to detect connection loss
+      _socket!.handleError((error) {
+        print('Socket error detected: $error');
+        _isConnected = false;
+        onConnectionError?.call('Connection lost: $error');
+      });
+
+      _socket!.done.catchError((error) {
+        print('Socket connection closed: $error');
+        _isConnected = false;
+        onConnectionError?.call('Connection closed unexpectedly');
+      });
+
       return 'Connected successfully';
     } on SocketException catch (e) {
       _isConnected = false;
@@ -29,16 +61,73 @@ class MouseClient {
 
   Future<void> send(String message) async {
     try {
+      // Check socket health first
+      if (!_isSocketHealthy()) {
+        print('Socket unhealthy, attempting retry...');
+        await _retryCommandAfterReconnect(message);
+        return;
+      }
+
       if (_isConnected && _socket != null) {
         _socket!.add(utf8.encode(message));
+        await _socket!.flush(); // Force sending and detect connection issues
+      } else {
+        // Try to reconnect and resend if not connected
+        print('Socket not connected, attempting retry...');
+        await _retryCommandAfterReconnect(message);
       }
     } on SocketException catch (e) {
       _isConnected = false;
-      onConnectionError?.call('Connection lost: ${e.message}');
-      onAutoReconnect?.call();
+      print('Send failed with SocketException: ${e.message}');
+      // Try to reconnect and resend the command
+      await _retryCommandAfterReconnect(message);
     } catch (e) {
       _isConnected = false;
-      onConnectionError?.call('Send error: $e');
+      print('Send failed with error: $e');
+      // Try to reconnect and resend the command
+      await _retryCommandAfterReconnect(message);
+    }
+  }
+
+  Future<void> _retryCommandAfterReconnect(String command) async {
+    if (_lastServerIp == null || _lastServerPort == null) {
+      onConnectionError?.call('Cannot retry: No previous connection info');
+      return;
+    }
+
+    print('Attempting to reconnect and retry command: $command');
+    onRetryAttempt?.call('Retrying command...');
+
+    try {
+      // Attempt reconnection with timeout
+      final result = await connect(
+        _lastServerIp!,
+        _lastServerPort!,
+      ).timeout(Duration(seconds: 5));
+
+      if (_isConnected) {
+        print('Reconnection successful, retrying command');
+        // Wait a moment for connection to stabilize
+        await Future.delayed(Duration(milliseconds: 200));
+
+        // Retry the command
+        if (_socket != null && _isSocketHealthy()) {
+          _socket!.add(utf8.encode(command));
+          await _socket!.flush();
+          print('Command retried successfully: $command');
+          onRetryAttempt?.call('Command sent successfully after retry');
+        } else {
+          onConnectionError?.call('Socket unhealthy after reconnection');
+        }
+      } else {
+        onConnectionError?.call('Reconnection failed: $result');
+        onAutoReconnect?.call();
+      }
+    } on TimeoutException catch (e) {
+      onConnectionError?.call('Retry timeout: ${e.message}');
+      onAutoReconnect?.call();
+    } catch (e) {
+      onConnectionError?.call('Retry failed: $e');
       onAutoReconnect?.call();
     }
   }
@@ -51,6 +140,9 @@ class MouseClient {
     } finally {
       _isConnected = false;
       _socket = null;
+      // Don't clear connection info so we can retry later if needed
+      // _lastServerIp = null;
+      // _lastServerPort = null;
     }
   }
 }
@@ -89,6 +181,7 @@ class _MouseAppState extends State<MouseApp> {
     super.initState();
     client.onConnectionError = _showToastAndReconnect;
     client.onAutoReconnect = _autoReconnect;
+    client.onRetryAttempt = _showRetryMessage;
   }
 
   @override
@@ -98,12 +191,15 @@ class _MouseAppState extends State<MouseApp> {
   }
 
   void _showToastAndReconnect(String message) {
+    print('Connection error callback triggered: $message'); // Debug log
     if (mounted) {
       try {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(message),
-            backgroundColor: Colors.red,
+            backgroundColor: message.contains('Retry')
+                ? Colors.orange
+                : Colors.red,
             duration: Duration(seconds: 3),
           ),
         );
@@ -128,6 +224,36 @@ class _MouseAppState extends State<MouseApp> {
         );
       } catch (e) {
         print('Could not show SnackBar: $e');
+      }
+    }
+  }
+
+  void _showRetryMessage(String message) {
+    print('Retry message callback triggered: $message'); // Debug log
+    if (mounted) {
+      try {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation(Colors.white),
+                  ),
+                ),
+                SizedBox(width: 12),
+                Expanded(child: Text(message)),
+              ],
+            ),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } catch (e) {
+        print('Could not show retry SnackBar: $e');
       }
     }
   }
@@ -172,9 +298,11 @@ class _MouseAppState extends State<MouseApp> {
   }
 
   void _autoReconnect() {
+    print('Auto reconnect callback triggered'); // Debug log
     if (!connecting) {
       Future.delayed(Duration(seconds: 2), () {
         if (!client.isConnected && !connecting) {
+          print('Attempting auto reconnection...'); // Debug log
           _connectToServer();
         }
       });
@@ -515,6 +643,7 @@ class _MouseAppState extends State<MouseApp> {
                   ),
                 ],
               ),
+              SizedBox(height: 12),
             ],
           ),
         ),
