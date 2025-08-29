@@ -22,7 +22,7 @@ The project consists of two main components:
    - Real-time connection status monitoring
    - Socket server for receiving commands
 
-2. **Mobile Client** (`main.dart`): 
+2. **Mobile Client** (`client_main.dart`): 
    - Mobile application for controlling the mouse
    - Touchpad interface for mouse movement
    - Tap detection for clicking
