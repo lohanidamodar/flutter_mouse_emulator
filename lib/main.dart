@@ -170,7 +170,7 @@ class _MouseAppState extends State<MouseApp> {
   String statusMessage = 'Not connected';
 
   // Two-finger tap detection variables
-  Set<int> _activePointers = {};
+  final Set<int> _activePointers = {};
   bool _isTwoFingerTapInProgress = false;
   DateTime? _firstPointerDownTime;
   DateTime? _secondPointerDownTime;
@@ -550,7 +550,7 @@ class _MouseAppState extends State<MouseApp> {
                 child: Stack(
                   children: [
                     // Full area touchpad - invisible but interactive
-                    Container(width: double.infinity, height: double.infinity),
+                    SizedBox(width: double.infinity, height: double.infinity),
                     // Visual content in center
                     Center(
                       child: Column(
