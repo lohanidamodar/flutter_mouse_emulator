@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'dart:io';
 import 'dart:convert';
 
@@ -54,10 +55,17 @@ class MouseClient {
 }
 
 void main() {
-  runApp(MouseApp());
+  runApp(
+    MaterialApp(
+      theme: ThemeData(primarySwatch: Colors.blue, useMaterial3: true),
+      home: Scaffold(body: MouseApp()),
+    ),
+  );
 }
 
 class MouseApp extends StatefulWidget {
+  const MouseApp({super.key});
+
   @override
   State<MouseApp> createState() => _MouseAppState();
 }
@@ -82,16 +90,38 @@ class _MouseAppState extends State<MouseApp> {
   }
 
   void _showToastAndReconnect(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
-        duration: Duration(seconds: 3),
-      ),
-    );
+    if (mounted) {
+      try {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      } catch (e) {
+        print('Could not show SnackBar: $e');
+      }
+    }
     setState(() {
       statusMessage = message;
     });
+  }
+
+  void _showSafeSnackBar(String message, Color backgroundColor) {
+    if (mounted) {
+      try {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: backgroundColor,
+            duration: Duration(milliseconds: 500),
+          ),
+        );
+      } catch (e) {
+        print('Could not show SnackBar: $e');
+      }
+    }
   }
 
   void _autoReconnect() {
@@ -117,14 +147,19 @@ class _MouseAppState extends State<MouseApp> {
       statusMessage = result;
     });
 
-    if (client.isConnected) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Connected successfully!'),
-          backgroundColor: Colors.green,
-          duration: Duration(seconds: 2),
-        ),
-      );
+    if (client.isConnected && mounted) {
+      // Add a small delay to ensure Scaffold is ready
+      Future.delayed(Duration(milliseconds: 100), () {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Connected successfully!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      });
     }
   }
 
@@ -137,27 +172,22 @@ class _MouseAppState extends State<MouseApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      theme: ThemeData(primarySwatch: Colors.blue, useMaterial3: true),
-      home: Scaffold(
-        appBar: AppBar(
-          title: Text('Wireless Mouse'),
-          backgroundColor: client.isConnected ? Colors.green : Colors.red,
-          foregroundColor: Colors.white,
-          actions: client.isConnected
-              ? [
-                  IconButton(
-                    icon: Icon(Icons.logout),
-                    onPressed: _disconnect,
-                    tooltip: 'Disconnect',
-                  ),
-                ]
-              : null,
-        ),
-        body: client.isConnected
-            ? _buildConnectedView()
-            : _buildConnectionView(),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Wireless Mouse'),
+        backgroundColor: client.isConnected ? Colors.green : Colors.red,
+        foregroundColor: Colors.white,
+        actions: client.isConnected
+            ? [
+                IconButton(
+                  icon: Icon(Icons.logout),
+                  onPressed: _disconnect,
+                  tooltip: 'Disconnect',
+                ),
+              ]
+            : null,
       ),
+      body: client.isConnected ? _buildConnectedView() : _buildConnectionView(),
     );
   }
 
@@ -280,33 +310,97 @@ class _MouseAppState extends State<MouseApp> {
                 ),
               ],
             ),
-            child: GestureDetector(
-              onPanUpdate: (details) {
-                client.send('move:${details.delta.dx},${details.delta.dy}');
+            child: RawGestureDetector(
+              gestures: {
+                // Handle pan movements (cursor movement)
+                PanGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
+                      () => PanGestureRecognizer(),
+                      (PanGestureRecognizer instance) {
+                        instance.onUpdate = (details) {
+                          client.send(
+                            'move:${details.delta.dx},${details.delta.dy}',
+                          );
+                        };
+                      },
+                    ),
+                // Handle single tap (left click)
+                TapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                      () => TapGestureRecognizer(),
+                      (TapGestureRecognizer instance) {
+                        instance.onTap = () {
+                          client.send('click:left');
+                          _showSafeSnackBar('🖱️ Left Click', Colors.blue);
+                        };
+                      },
+                    ),
+                // Handle double tap (right click)
+                DoubleTapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      DoubleTapGestureRecognizer
+                    >(() => DoubleTapGestureRecognizer(), (
+                      DoubleTapGestureRecognizer instance,
+                    ) {
+                      instance.onDoubleTap = () {
+                        client.send('click:right');
+                        _showSafeSnackBar('🖱️ Right Click', Colors.orange);
+                      };
+                    }),
+                // Handle two-finger scroll
+                ScaleGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      ScaleGestureRecognizer
+                    >(() => ScaleGestureRecognizer(), (
+                      ScaleGestureRecognizer instance,
+                    ) {
+                      instance.onUpdate = (details) {
+                        if (details.pointerCount == 2) {
+                          double delta = details.focalPointDelta.dy;
+                          if (delta.abs() > 2) {
+                            // Threshold to avoid tiny movements
+                            client.send('scroll:${delta > 0 ? 'down' : 'up'}');
+                          }
+                        }
+                      };
+                    }),
               },
-              child: Container(
-                width: double.infinity,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.touch_app, size: 50, color: Colors.grey[600]),
-                    SizedBox(height: 15),
-                    Text(
-                      'Touchpad',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[700],
-                      ),
+              child: Stack(
+                children: [
+                  // Full area touchpad - invisible but interactive
+                  Container(width: double.infinity, height: double.infinity),
+                  // Visual content in center
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.touch_app,
+                          size: 50,
+                          color: Colors.grey[600],
+                        ),
+                        SizedBox(height: 15),
+                        Text(
+                          'Touchpad',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'Move anywhere • Tap for left click • Two fingers for right click',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Move your finger here to control the cursor',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
