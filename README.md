@@ -1,16 +1,60 @@
-# flutter_mouse_emulator
+# Flutter Mouse Emulator
 
-A new Flutter project.
+A wireless mouse application with both mobile client and desktop server components. This project allows you to control your computer's mouse from your mobile device.
 
-## Getting Started
+## Features
 
-This project is a starting point for a Flutter application.
+- **Cross-platform Desktop Server**: Supports Windows, macOS, and Linux
+- **Mobile Client**: Flutter-based mobile app
+- **System Tray Support**: Run the server minimized in the system tray
+- **Connection Status Monitoring**: Track client connections and server status
+- **Automatic Reconnection**: Client automatically reconnects when connection is lost
+- **Mouse Control**: Move cursor, click, scroll, and more
+- **Touchpad Mode**: Full-area touchpad for precise mouse control
 
-A few resources to get you started if this is your first Flutter project:
+## Architecture
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+The project consists of two main components:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. **Server Application** (`server_ui_main.dart`): 
+   - Desktop application with UI for managing connections
+   - Tray icon support for background operation
+   - Real-time connection status monitoring
+   - Socket server for receiving commands
+
+2. **Mobile Client** (`main.dart`): 
+   - Mobile application for controlling the mouse
+   - Touchpad interface for mouse movement
+   - Tap detection for clicking
+   - Automatic reconnection on connection loss
+
+## Running the Application
+
+### Server
+1. Run the server on your desktop:
+   ```
+   flutter run -d windows lib/server_ui_main.dart
+   ```
+   (Replace `windows` with `macos` or `linux` for other platforms)
+
+2. The server will start and display in the system tray.
+
+### Client
+1. Run the client on your mobile device:
+   ```
+   flutter run -d android
+   ```
+   (Replace `android` with `ios` for iOS devices)
+
+2. Enter the IP address and port (default: 4040) of your server
+3. Connect and use the touchpad to control your mouse
+
+## Requirements
+- Flutter SDK
+- Mobile device or emulator
+- Desktop environment for the server
+
+## Dependencies
+- `tray_manager`: For system tray support
+- `window_manager`: For desktop window management
+- `mouse`: For controlling the mouse cursor
