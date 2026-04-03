@@ -1,65 +1,98 @@
 # Flutter Mouse Emulator
 
-A wireless mouse application with both mobile client and desktop server components. This project allows you to control your computer's mouse from your mobile device.
-
-## Demo
-
-https://github.com/user-attachments/assets/7376772c-2267-41b3-9ff7-84fd44af76bd
-
+A Flutter package for building wireless mouse control applications. Use your mobile device as a touchpad to control your desktop mouse cursor over a local network.
 
 ## Features
 
-- **Cross-platform Desktop Server**: Supports Windows, macOS, and Linux
-- **Mobile Client**: Flutter-based mobile app
-- **System Tray Support**: Run the server minimized in the system tray
-- **Connection Status Monitoring**: Track client connections and server status
-- **Automatic Reconnection**: Client automatically reconnects when connection is lost
-- **Mouse Control**: Move cursor, click, scroll, and more
-- **Touchpad Mode**: Full-area touchpad for precise mouse control
+- **Client service** - TCP socket client with auto-reconnect and retry logic
+- **Server service** - TCP socket server with client management and logging
+- **Mouse controller** - Native Windows mouse control via FFI (`user32.dll`)
+- **Pre-built widgets** - Touchpad, connection form, control buttons, server dashboard
+- **Gesture detection** - Pan (move), tap (click), two-finger tap (right-click), two-finger scroll
 
-## Architecture
+## Getting started
 
-The project consists of two main components:
+Add the package to your `pubspec.yaml`:
 
-1. **Server Application** (`server_ui_main.dart`): 
-   - Desktop application with UI for managing connections
-   - Tray icon support for background operation
-   - Real-time connection status monitoring
-   - Socket server for receiving commands
+```yaml
+dependencies:
+  flutter_mouse_emulator: ^0.1.0
+```
 
-2. **Mobile Client** (`client_main.dart`): 
-   - Mobile application for controlling the mouse
-   - Touchpad interface for mouse movement
-   - Tap detection for clicking
-   - Automatic reconnection on connection loss
+## Usage
 
-## Running the Application
+### Client (mobile app)
 
-### Server
-1. Run the server on your desktop:
-   ```
-   flutter run -d windows lib/server_ui_main.dart
-   ```
-   (Replace `windows` with `macos` or `linux` for other platforms)
+```dart
+import 'package:flutter_mouse_emulator/flutter_mouse_emulator.dart';
 
-2. The server will start and display in the system tray.
+// Create and connect
+final client = MouseClientService();
+final result = await client.connect('192.168.1.100', 4040);
 
-### Client
-1. Run the client on your mobile device:
-   ```
-   flutter run -d android
-   ```
-   (Replace `android` with `ios` for iOS devices)
+// Send commands
+client.send('move:10,5');    // Move cursor
+client.send('click:left');   // Left click
+client.send('click:right');  // Right click
+client.send('scroll:up');    // Scroll up
+client.send('scroll:down');  // Scroll down
 
-2. Enter the IP address and port (default: 4040) of your server
-3. Connect and use the touchpad to control your mouse
+// Use pre-built connection widget
+ConnectionView(
+  ipController: TextEditingController(text: '192.168.1.100'),
+  statusMessage: 'Not connected',
+  connecting: false,
+  isConnected: false,
+  onConnect: () => client.connect('192.168.1.100', 4040),
+);
+```
 
-## Requirements
-- Flutter SDK
-- Mobile device or emulator
-- Desktop environment for the server
+### Server (desktop app)
 
-## Dependencies
-- `tray_manager`: For system tray support
-- `window_manager`: For desktop window management
-- `mouse`: For controlling the mouse cursor
+```dart
+import 'package:flutter_mouse_emulator/flutter_mouse_emulator.dart';
+
+final server = MouseServerService(port: 4040);
+
+// Handle incoming commands
+server.onCommand = (command) {
+  // On Windows, use the built-in handler:
+  handleMouseCommand(command);
+};
+
+await server.startServer();
+
+// Use pre-built status widget
+StatusCard(
+  status: server.status,
+  localIps: server.localIps,
+  port: server.port,
+  clientCount: server.clients.length,
+);
+```
+
+## Protocol
+
+Commands are sent as UTF-8 text over TCP sockets:
+
+| Command | Format | Description |
+|---------|--------|-------------|
+| Move | `move:dx,dy` | Move cursor by delta pixels |
+| Left click | `click:left` | Left mouse button click |
+| Right click | `click:right` | Right mouse button click |
+| Scroll up | `scroll:up` | Scroll wheel up |
+| Scroll down | `scroll:down` | Scroll wheel down |
+
+## Platform support
+
+| Component | Android | iOS | Windows | macOS | Linux |
+|-----------|---------|-----|---------|-------|-------|
+| Client (send commands) | Yes | Yes | Yes | Yes | Yes |
+| Server (receive commands) | Yes | Yes | Yes | Yes | Yes |
+| Mouse control (execute) | No | No | Yes | No | No |
+
+Mouse control via `MouseController` currently supports Windows only. The server service works on all platforms - you can provide your own command handler for macOS/Linux.
+
+## License
+
+BSD 3-Clause License. See [LICENSE](LICENSE) for details.
